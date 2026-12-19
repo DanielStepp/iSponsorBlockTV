@@ -135,6 +135,11 @@ class YtLoungeApi(pyytlounge.YtLoungeApi):
             self._ad_started_position = (
                 seek_target if seek_target is not None else self._position_before_ad()
             )
+            # The content stands still until it plays again. Seen on a TV: between two ads
+            # of a break it reports "no ad", and the time the first ad had played was
+            # added to the position, skipping up to 21 s of the video.
+            self._last_playback_position = self._ad_started_position
+            self._last_content_playback_speed = 0.0
             self._resume_check = None
             self.logger.info("Ad detected, content was at %.2f seconds", self._ad_started_position)
         self._ad_active = True

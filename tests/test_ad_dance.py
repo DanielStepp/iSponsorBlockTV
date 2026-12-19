@@ -342,6 +342,43 @@ class AdRightAfterAdDance(LoungeTest):
         self.assertAlmostEqual(self.api._ad_started_position, 325.95, delta=1.0)
 
 
+class NextAdOfTheSameBreak(LoungeTest):
+    """Seen on a TV: the content played for a moment at 483.26, then an ad break with
+    several ads started. Between two ads the TV reports "no ad" (adState 0), and the time
+    the first ad had played was counted as content: the next ad was taken to have started
+    at 504.92, so 21 seconds of the video were skipped."""
+
+    def seeks(self):
+        return [params["newTime"] for name, params in self.commands if name == "seekTo"]
+
+    async def first_ad_plays_through(self, at=483.26, ad_time=20):
+        await self.play_content(at=at)
+        await self.send("onStateChange", state_change(0, "1", duration="20"))
+        self.api._last_playback_info_time -= ad_time  # the ad plays to its end
+        await self.send("onStateChange", state_change(0, "1081", duration="20"))
+        await self.send("onAdStateChange", ad_state("0", skippable=False))
+
+    async def test_ad_dance_replays_from_where_the_break_started(self):
+        await self.first_ad_plays_through()
+        await self.send("adPlaying", ad_playing())
+        self.assertEqual(len(self.replays), 1)
+        self.assertAlmostEqual(self.replays[0][1], 483.26, delta=1.0)
+
+    async def test_no_seek_forward_when_the_content_resumes(self):
+        await self.first_ad_plays_through(at=504.28, ad_time=10)
+        await self.send("adPlaying", ad_playing(skippable=True))
+        await self.send("onAdStateChange", ad_state("1082"))
+        await self.send("onStateChange", state_change(504.61, "1"))
+        self.assertEqual(self.seeks(), [])
+
+    async def test_position_advances_again_once_the_content_plays(self):
+        await self.first_ad_plays_through()
+        await self.send("onStateChange", state_change(483.4, "1"))
+        self.api._last_playback_info_time -= 60  # a minute of content
+        await self.send("adPlaying", ad_playing())
+        self.assertAlmostEqual(self.replays[0][1], 543.4, delta=1.0)
+
+
 class AdDanceLoop(LoungeTest):
     """Seen on a TV: after each replay the same ad came back past 5 s and was danced
     away at once, 7 times in 13 seconds."""
